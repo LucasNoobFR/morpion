@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <title>Morpion — à toi de jouer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10131d;
+      --panel: #191e2b;
+      --tile: #222939;
+      --line: #343c50;
+      --text: #f3f5fb;
+      --muted: #9da8bc;
+      --cyan: #66e4d0;
+      --pink: #ff829c;
+      --yellow: #f5cd73;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 24px; color: var(--text);
+      background: radial-gradient(ellipse at 50% 0%, #27344a 0, var(--bg) 58%);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button { font: inherit; }
+    .app { width: min(100%, 500px); }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .18em; font-size: .73rem; font-weight: 800; }
+    h1 { margin: 4px 0 2px; font-size: clamp(2rem, 8vw, 3rem); letter-spacing: -.055em; }
+    .intro { margin: 0 0 22px; color: var(--muted); }
+    .panel { padding: clamp(18px, 5vw, 28px); border: 1px solid #ffffff12; border-radius: 24px; background: #191e2beF; box-shadow: 0 24px 80px #0006; }
+    .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 5px; background: #111621; border-radius: 14px; }
+    .mode, .reset {
+      min-height: 44px; border: 1px solid transparent; border-radius: 10px;
+      color: var(--muted); background: transparent; cursor: pointer; font-weight: 700;
+      transition: background .16s, color .16s, transform .16s, border-color .16s;
+    }
+    .mode:hover, .reset:hover { color: var(--text); }
+    .mode[aria-pressed="true"] { color: var(--text); background: #2a3244; border-color: #ffffff10; }
+    .status { min-height: 54px; display: grid; place-items: center; text-align: center; font-weight: 750; font-size: 1.05rem; }
+    .status small { display: block; color: var(--muted); font-weight: 500; font-size: .82rem; }
+    .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .cell {
+      aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #ffffff0b;
+      border-radius: 18px; background: var(--tile); color: var(--text); cursor: pointer;
+      font-size: clamp(3rem, 16vw, 5rem); font-weight: 800; line-height: 1;
+      transition: transform .12s, background .15s, border-color .15s;
+    }
+    .cell:not(:disabled):hover { transform: translateY(-2px); background: #2a3448; border-color: #ffffff20; }
+    .cell:disabled { cursor: default; }
+    .cell.x { color: var(--cyan); }
+    .cell.o { color: var(--pink); }
+    .cell.win { background: #354039; border-color: var(--yellow); box-shadow: inset 0 0 0 1px var(--yellow); }
+    .cell:focus-visible, button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+    .actions { display: flex; justify-content: center; margin-top: 16px; }
+    .reset { padding: 0 18px; border-color: #ffffff1a; background: #232a3a; color: var(--text); }
+    .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
+    .score { padding: 10px 6px; border-radius: 12px; background: #11162180; text-align: center; }
+    .score span { display: block; color: var(--muted); font-size: .75rem; }
+    .score strong { display: block; font-size: 1.25rem; }
+    .help { margin: 16px 0 0; color: var(--muted); text-align: center; font-size: .8rem; }
+    .online { display: none; gap: 8px; margin: 12px 0; }
+    .online.visible { display: flex; }
+    .online input { min-width: 0; flex: 1; padding: 0 12px; border: 1px solid #ffffff20; border-radius: 10px; color: var(--text); background: #111621; font: inherit; }
+    .online button { padding: 0 12px; border: 0; border-radius: 10px; color: #10131d; background: var(--cyan); font-weight: 750; cursor: pointer; }
+    .room { color: var(--yellow); font-weight: 800; letter-spacing: .12em; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="eyebrow">Le classique, sans prise de tête</div>
+    <h1>Morpion<span style="color:var(--cyan)">.</span></h1>
+    <p class="intro">Aligne trois symboles. À toi de jouer.</p>
+    <section class="panel" aria-label="Jeu de morpion">
+      <div class="modes" role="group" aria-label="Mode de jeu">
+        <button class="mode" id="localMode" type="button" aria-pressed="true">À deux</button>
+        <button class="mode" id="botMode" type="button" aria-pressed="false">Contre le bot</button>
+        <button class="mode" id="onlineMode" type="button" aria-pressed="false">En ligne</button>
+      </div>
+      <div class="online" id="onlineControls">
+        <input id="roomCode" maxlength="6" inputmode="numeric" placeholder="Code de la salle" aria-label="Code de la salle">
+        <button id="createRoom" type="button">Créer</button>
+        <button id="joinRoom" type="button">Rejoindre</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="board" id="board" role="grid" aria-label="Plateau de morpion"></div>
+      <div class="actions"><button class="reset" id="reset" type="button">Nouvelle partie</button></div>
+      <div class="scoreboard" aria-label="Scores">
+        <div class="score"><span id="labelX">Joueur X</span><strong id="scoreX">0</strong></div>
+        <div class="score"><span>Égalités</span><strong id="scoreDraw">0</strong></div>
+        <div class="score"><span id="labelO">Joueur O</span><strong id="scoreO">0</strong></div>
+      </div>
+      <p class="help">Clavier : Tab pour choisir une case, Entrée ou Espace pour jouer.</p>
+    </section>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const boardEl = document.querySelector("#board");
+      const statusEl = document.querySelector("#status");
+      const localButton = document.querySelector("#localMode");
+      const botButton = document.querySelector("#botMode");
+      const onlineButton = document.querySelector("#onlineMode");
+      const onlineControls = document.querySelector("#onlineControls");
+      const roomInput = document.querySelector("#roomCode");
+      let socket = null;
+      let onlineState = null;
+      let myMark = null;
+      const scoreEls = {
+        X: document.querySelector("#scoreX"),
+        O: document.querySelector("#scoreO"),
+        draw: document.querySelector("#scoreDraw")
+      };
+      const lines = [
+        [0, 1, 2], [3, 4, 5], [6, 7, 8],
+        [0, 3, 6], [1, 4, 7], [2, 5, 8],
+        [0, 4, 8], [2, 4, 6]
+      ];
+      let cells = Array(9).fill("");
+      let turn = "X";
+      let mode = "local";
+      let finished = false;
+      let winningLine = [];
+      let scores = { X: 0, O: 0, draw: 0 };
+      let botTimer = null;
+
+      function result(position) {
+        for (const line of lines) {
+          if (position[line[0]] && line.every(i => position[i] === position[line[0]])) {
+            return { winner: position[line[0]], line };
+          }
+        }
+        return position.every(Boolean) ? { winner: "draw", line: [] } : null;
+      }
+
+      function render() {
+        boardEl.replaceChildren();
+        cells.forEach((value, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = `cell${value ? ` ${value.toLowerCase()}` : ""}${winningLine.includes(index) ? " win" : ""}`;
+          button.setAttribute("role", "gridcell");
+          button.setAttribute("aria-label", `Case ${index + 1}${value ? `, ${value}` : ", vide"}`);
+          button.textContent = value;
+          button.disabled = Boolean(value) || finished || (mode === "bot" && turn === "O") ||
+            (mode === "online" && (!onlineState || onlineState.players < 2 || turn !== myMark));
+          button.addEventListener("click", () => play(index));
+          boardEl.append(button);
+        });
+        if (mode === "online" && !onlineState) {
+          statusEl.textContent = "Crée une salle ou saisis le code reçu.";
+        } else if (mode === "online" && onlineState && onlineState.players < 2) {
+          statusEl.innerHTML = `Salle <span class="room">${onlineState.code}</span><small>En attente du deuxième joueur…</small>`;
+        } else if (finished) {
+          const outcome = result(cells);
+          statusEl.innerHTML = outcome.winner === "draw"
+            ? "Match nul.<small>Belle partie, revanche ?</small>"
+            : `${outcome.winner === "X" ? "X" : mode === "bot" ? "Le bot (O)" : "O"} gagne !<small>La partie est terminée.</small>`;
+        } else if (mode === "bot" && turn === "O") {
+          statusEl.innerHTML = "Le bot réfléchit…<small>À toi juste après.</small>";
+        } else {
+          statusEl.innerHTML = `Au tour de <span style="color:var(--${turn === "X" ? "cyan" : "pink"})">${turn}</span><small>${mode === "bot" ? "Tu joues avec X" : `Joueur ${turn}`}</small>`;
+        }
+        scoreEls.X.textContent = scores.X;
+        scoreEls.O.textContent = scores.O;
+        scoreEls.draw.textContent = scores.draw;
+        document.querySelector("#labelX").textContent = mode === "bot" ? "Toi (X)" : "Joueur X";
+        document.querySelector("#labelO").textContent = mode === "bot" ? "Bot (O)" : "Joueur O";
+        localButton.setAttribute("aria-pressed", String(mode === "local"));
+        botButton.setAttribute("aria-pressed", String(mode === "bot"));
+        onlineButton.setAttribute("aria-pressed", String(mode === "online"));
+        onlineControls.classList.toggle("visible", mode === "online");
+        document.querySelector("#reset").hidden = mode === "online";
+      }
+
+      function play(index) {
+        if (mode === "online") {
+          if (!socket || socket.readyState !== WebSocket.OPEN || !onlineState || turn !== myMark) return;
+          socket.send(JSON.stringify({ type: "move", index }));
+          return;
+        }
+        if (finished || cells[index]) return;
+        cells[index] = turn;
+        const outcome = result(cells);
+        if (outcome) {
+          finished = true;
+          winningLine = outcome.line;
+          scores[outcome.winner]++;
+        } else {
+          turn = turn === "X" ? "O" : "X";
+        }
+        render();
+        if (!finished && mode === "bot" && turn === "O") {
+          botTimer = window.setTimeout(botMove, 320);
+        }
+      }
+
+      // Minimax explores all remaining positions: the bot never loses.
+      function bestMove(position) {
+        let bestScore = -Infinity;
+        let move = -1;
+        for (let i = 0; i < position.length; i++) {
+          if (position[i]) continue;
+          position[i] = "O";
+          const score = minimax(position, false, 0);
+          position[i] = "";
+          if (score > bestScore) { bestScore = score; move = i; }
+        }
+        return move;
+      }
+
+      function minimax(position, maximizing, depth) {
+        const outcome = result(position);
+        if (outcome) return outcome.winner === "O" ? 10 - depth : outcome.winner === "X" ? depth - 10 : 0;
+        let best = maximizing ? -Infinity : Infinity;
+        for (let i = 0; i < position.length; i++) {
+          if (position[i]) continue;
+          position[i] = maximizing ? "O" : "X";
+          const value = minimax(position, !maximizing, depth + 1);
+          position[i] = "";
+          best = maximizing ? Math.max(best, value) : Math.min(best, value);
+        }
+        return best;
+      }
+
+      function botMove() {
+        botTimer = null;
+        if (mode !== "bot" || finished || turn !== "O") return;
+        const move = bestMove(cells);
+        if (move >= 0) play(move);
+      }
+
+      function newGame() {
+        window.clearTimeout(botTimer);
+        botTimer = null;
+        cells = Array(9).fill("");
+        turn = "X";
+        finished = false;
+        winningLine = [];
+        render();
+        boardEl.querySelector("button")?.focus();
+      }
+
+      localButton.addEventListener("click", () => {
+        disconnectOnline(); mode = "local"; newGame();
+      });
+      botButton.addEventListener("click", () => {
+        disconnectOnline(); mode = "bot"; newGame();
+      });
+      onlineButton.addEventListener("click", () => {
+        disconnectOnline(); mode = "online"; onlineState = null; myMark = null;
+        cells = Array(9).fill(""); finished = false; winningLine = []; render();
+      });
+      document.querySelector("#reset").addEventListener("click", newGame);
+      function disconnectOnline() {
+        if (socket) { socket.close(); socket = null; }
+        onlineState = null; myMark = null;
+      }
+      function connect(action, code = "") {
+        disconnectOnline();
+        mode = "online"; onlineState = null; myMark = null; render();
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        socket = new WebSocket(`${protocol}//${location.host}/ws`);
+        socket.addEventListener("open", () => socket.send(JSON.stringify({ type: action, code })));
+        socket.addEventListener("message", event => {
+          let message;
+          try { message = JSON.parse(event.data); } catch { statusEl.textContent = "Réponse serveur invalide."; return; }
+          if (message.type === "error") { statusEl.textContent = message.message; return; }
+          if (message.type === "joined") { myMark = message.mark; roomInput.value = message.code; }
+          if (message.type === "state") {
+            onlineState = message;
+            cells = message.board; turn = message.turn; finished = message.finished;
+            winningLine = message.winningLine || [];
+          }
+          render();
+        });
+        socket.addEventListener("close", () => {
+          if (mode === "online" && onlineState?.players === 2) {
+            onlineState = null; statusEl.textContent = "Connexion interrompue. Reconnecte-toi à la salle.";
+          }
+        });
+        socket.addEventListener("error", () => { statusEl.textContent = "Serveur inaccessible. Réessaie dans un instant."; });
+      }
+      document.querySelector("#createRoom").addEventListener("click", () => connect("create"));
+      document.querySelector("#joinRoom").addEventListener("click", () => {
+        const code = roomInput.value.trim();
+        if (!/^\d{6}$/.test(code)) { statusEl.textContent = "Entre un code de salle à 6 chiffres."; return; }
+        connect("join", code);
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
